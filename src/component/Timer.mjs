@@ -144,31 +144,51 @@ class Timer extends Component {
     }
 
     /**
-     * Triggered before the duration config got changed
+     * @summary Normalize a positive duration to milliseconds before changing the input or progress style.
      * @param {Number|String} value
      * @param {Number|String} oldValue
      * @returns {Number}
      * @protected
      */
     beforeSetDuration(value, oldValue) {
-        let me = this,
-            durationType;
+        let me           = this,
+            displayValue = value;
 
-        me.updateInputField(value)
+        if (typeof value === 'string') {
+            value = value.trim();
 
-        if (Neo.isString(value)) {
-            durationType = value.at(-1);
+            let durationType = value.at(-1);
 
             if (durationType === 'm') {
-                value = value.split('m')[0] * 60 * 1000
+                value = Number(value.slice(0, -1)) * 60 * 1000
             } else if (durationType === 's') {
-                value = value.split('s')[0] * 1000
+                value = Number(value.slice(0, -1)) * 1000
+            } else {
+                value = Number(value)
             }
         }
 
+        if (!Number.isFinite(value) || value <= 0) {
+            return oldValue
+        }
+
+        me.updateInputField(displayValue);
         me.updateProperties({full: value});
 
         return value
+    }
+
+    /**
+     * @summary Commit a pending non-empty input once, leaving the configured duration alone when no edit was made.
+     */
+    commitTimerEntry() {
+        let me = this;
+
+        if (me.timer.entry?.trim()) {
+            me.duration = me.timer.entry
+        }
+
+        delete me.timer.entry
     }
 
     /**
@@ -192,20 +212,20 @@ class Timer extends Component {
     }
 
     /**
-     * Check if Enter was pressed
+     * @summary Commit a pending edit and toggle the timer on Enter.
      * @param {Object} data
      */
     onFieldKeyDown(data) {
         let me = this;
 
         if (data.key === 'Enter') {
-            me.duration = me.timer.entry;
+            me.commitTimerEntry();
             me.onTimerClick()
         }
     }
 
     /**
-     * Click on Play or Timer
+     * @summary Start only a valid countdown, or stop and reset the currently running timer.
      */
     onTimerClick() {
         let me = this;
@@ -214,7 +234,7 @@ class Timer extends Component {
         if (me.timer.intervalId) {
             me.toggleTimer(false);
             me.resetTimer()
-        } else {
+        } else if (Number.isFinite(me.duration) && me.duration > 0) {
             // prepare
             me.timer.startTime = new Date().getTime();
 
@@ -256,21 +276,21 @@ class Timer extends Component {
     }
 
     /**
-     * On change event of the textfield
+     * @summary Stage input events, including an empty edit, and commit pending text on focusout.
      * @param {Object} data
      */
     onTimerInput(data) {
         let me = this;
 
-        if (data.value) {
+        if (typeof data.value === 'string') {
             me.timer.entry = data.value
         } else {
-            me.duration = me.timer.entry
+            me.commitTimerEntry()
         }
     }
 
     /**
-     * Reset the properties, timer and remove Interval
+     * @summary Reset the timer, its interval and tick state so the next run starts fresh.
      */
     resetTimer() {
         let me = this;
@@ -281,7 +301,9 @@ class Timer extends Component {
         clearInterval(me.timer.intervalId);
         delete me.timer.intervalId;
         me.toggleTimer(false);
-        me.timer.running = false
+        me.timer.currentSecond = null;
+        me.timer.running       = false;
+        me.timer.startTime     = null
     }
 
     /**

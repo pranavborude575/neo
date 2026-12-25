@@ -55,6 +55,112 @@ test.describe('Neo.component.Timer', () => {
         }
     });
 
+    test('normalizes numeric strings and trimmed unit strings to milliseconds', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            for (const [input, expected] of [['5000', 5000], [' 30 ', 30], [' 1.5m ', 90000], [' 2.5s ', 2500]]) {
+                timer.duration = input;
+                expect(timer.duration).toBe(expected);
+                expect(timer.style['--neo-timer-full']).toBe(expected + '!important')
+            }
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('invalid durations preserve the previous config, input and full duration style', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            timer.duration = '25s';
+
+            const input = findNode(timer.vdom, node => node.tag === 'input');
+
+            for (const invalid of [undefined, null, '', ' ', 'abc', 'xm', 's', '0', NaN, Infinity, -100, false]) {
+                timer.duration = invalid;
+                expect(timer.duration, String(invalid)).toBe(25000);
+                expect(input.value, String(invalid)).toBe('25s');
+                expect(timer.style['--neo-timer-full'], String(invalid)).toBe('25000!important')
+            }
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('an invalid initial duration cannot start a countdown', () => {
+        const timer = Neo.create(Timer, {appName, duration: 'xm'});
+
+        try {
+            timer.onTimerClick();
+            expect(timer.timer.intervalId).toBeNull();
+            expect(timer.timer.startTime).toBeNull();
+            expect(timer.timer.running).toBe(false)
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('Enter and focusout without editing preserve the active duration and input', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            timer.duration = '25s';
+
+            const input = findNode(timer.vdom, node => node.tag === 'input');
+
+            timer.onTimerInput({});
+            expect(timer.duration).toBe(25000);
+            expect(input.value).toBe('25s');
+
+            timer.onFieldKeyDown({key: 'Enter'});
+            expect(timer.duration).toBe(25000);
+            expect(input.value).toBe('25s');
+            expect(timer.timer.intervalId).toBeTruthy()
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('commits staged numeric input once and does not reuse a cleared entry', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            timer.onTimerInput({value: '5000'});
+            timer.onFieldKeyDown({key: 'Enter'});
+            expect(timer.duration).toBe(5000);
+            expect(timer.timer.intervalId).toBeTruthy();
+            timer.resetTimer();
+
+            timer.duration = '20s';
+            timer.onTimerInput({});
+            expect(timer.duration).toBe(20000);
+
+            timer.onTimerInput({value: '30s'});
+            timer.onTimerInput({value: ''});
+            timer.onTimerInput({});
+            expect(timer.duration).toBe(20000)
+        } finally {
+            timer.destroy()
+        }
+    });
+
+    test('reset clears the previous tick and start time', () => {
+        const timer = Neo.create(Timer, {appName});
+
+        try {
+            timer.onTimerClick();
+            timer.timer.currentSecond = 12;
+            expect(timer.timer.startTime).not.toBeNull();
+
+            timer.resetTimer();
+            expect(timer.timer.currentSecond).toBeNull();
+            expect(timer.timer.startTime).toBeNull()
+        } finally {
+            timer.destroy()
+        }
+    });
+
     test('keeps running state on timer.running across toggle and reset', () => {
         const timer = Neo.create(Timer, {appName});
 
